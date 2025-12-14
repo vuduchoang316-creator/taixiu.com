@@ -385,6 +385,117 @@
             color: #3a3d6a;
         }
 
+        /* Recharge Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 90%;
+            text-align: center;
+            animation: modalPop 0.3s ease;
+        }
+
+        @keyframes modalPop {
+            from {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            font-size: 2em;
+            color: #ff6b6b;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        .modal-message {
+            font-size: 1.1em;
+            color: #333;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        .recharge-options {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .recharge-btn {
+            padding: 15px 20px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .recharge-btn:hover {
+            background: #667eea;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .recharge-btn.highlight {
+            background: linear-gradient(135deg, #ffd93d, #ff6b6b);
+            color: white;
+            border-color: #ff6b6b;
+        }
+
+        .recharge-btn.highlight:hover {
+            background: linear-gradient(135deg, #ffed4e, #ff5252);
+            box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+        }
+
+        .modal-footer {
+            margin-top: 20px;
+        }
+
+        .close-modal-btn {
+            padding: 10px 20px;
+            background: #f0f0f0;
+            color: #666;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .close-modal-btn:hover {
+            background: #e0e0e0;
+            color: #333;
+        }
+
         @keyframes slideIn {
             from {
                 transform: translateX(400px);
@@ -850,6 +961,25 @@
         </div><!-- End game-tienlen -->
     </div>
 
+    <!-- Recharge Modal -->
+    <div class="modal" id="rechargeModal">
+        <div class="modal-content">
+            <div class="modal-header">💰 NẠP TIỀN VÀO TÀI KHOẢN</div>
+            <div class="modal-message">
+                Bạn đã hết tiền! Hãy nạp thêm tiền để tiếp tục chơi.
+            </div>
+            <div class="recharge-options">
+                <button class="recharge-btn" onclick="rechargeAmount(100000)">+100,000</button>
+                <button class="recharge-btn" onclick="rechargeAmount(500000)">+500,000</button>
+                <button class="recharge-btn" onclick="rechargeAmount(1000000)">+1,000,000</button>
+                <button class="recharge-btn highlight" onclick="rechargeAmount(5000000)">+5,000,000 ⭐</button>
+            </div>
+            <div class="modal-footer">
+                <button class="close-modal-btn" onclick="closeRechargeModal()">Đóng</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Card Suits and Values
         const SUITS = ['♠', '♥', '♦', '♣'];
@@ -860,6 +990,7 @@
         let gameState = {
             balance: 100000,
             jackpot: 500000,
+            serverBalance: 0,  // Tiền chuyển về máy chủ (được trừ từ người chơi)
             currentBet: 0,
             currentBetType: null,
             currentGame: 'tai-xiu',
@@ -868,6 +999,9 @@
             totalWins: 0,
             diceValues: [1, 1, 1],
             history: [],
+            consecutiveWins: 0,
+            highBetWins: 0,  // Track số lần thắng với cược cao
+            lastBetAmount: 0, // Track cược cuối cùng
             // Blackjack state
             blackjackDealerCards: [],
             blackjackPlayerCards: [],
@@ -935,8 +1069,8 @@
         function placeBet(betType) {
             const betAmount = parseInt(document.getElementById('betAmount').value);
 
-            if (!betAmount || betAmount < 100 || betAmount > 50000) {
-                showNotification('Cược phải từ 100 đến 50,000!', 'error');
+            if (!betAmount || betAmount < 100) {
+                showNotification('Cược tối thiểu là 100!', 'error');
                 return;
             }
 
@@ -946,6 +1080,7 @@
             }
 
             gameState.currentBet = betAmount;
+            gameState.lastBetAmount = betAmount;
             gameState.currentBetType = betType;
             
             const resultText = document.getElementById('resultText');
@@ -983,6 +1118,7 @@
             const isTai = total >= 11;
             const isTriple = gameState.diceValues[0] === gameState.diceValues[1] && 
                            gameState.diceValues[1] === gameState.diceValues[2];
+            const isHighBet = gameState.currentBet > gameState.balance * 0.3; // Cược > 30% số dư
 
             document.getElementById('totalDisplay').textContent = `Tổng: ${total}`;
 
@@ -996,6 +1132,8 @@
                 winAmount = gameState.jackpot + gameState.currentBet;
                 gameState.balance += winAmount;
                 gameState.jackpot = 500000;
+                gameState.consecutiveWins++;
+                gameState.highBetWins = 0;
                 resultText.textContent = `💎 JACKPOT! +${formatCurrency(winAmount)}`;
                 resultText.className = 'result-text tai';
                 showNotification(`🎉 BẠN TRÚNG JACKPOT ${formatCurrency(winAmount)}!`, 'success');
@@ -1003,23 +1141,60 @@
                 result = 'draw';
                 winAmount = Math.floor(gameState.currentBet * 0.5);
                 gameState.balance += winAmount;
+                gameState.consecutiveWins = 0;
+                gameState.highBetWins = 0;
                 resultText.textContent = `⚖️ HÒA! Hoàn lại 50%: +${formatCurrency(winAmount)}`;
                 resultText.className = 'result-text draw';
             } else if ((gameState.currentBetType === 'tai' && isTai) || 
                       (gameState.currentBetType === 'xiu' && !isTai)) {
                 result = 'win';
                 winAmount = gameState.currentBet;
-                gameState.balance += gameState.currentBet;
-                gameState.jackpot += Math.floor(gameState.currentBet * 0.1);
-                gameState.totalWins++;
-                resultText.textContent = `🎉 THẮNG! +${formatCurrency(winAmount)}`;
-                resultText.className = 'result-text tai';
-                showNotification(`Bạn thắng ${formatCurrency(winAmount)}!`, 'success');
+                
+                // Kiểm tra cược tham lam
+                if (isHighBet) {
+                    gameState.highBetWins++;
+                    gameState.consecutiveWins++;
+                    
+                    // Nếu thắng 3+ lần liên tiếp với cược cao, thì âm thầm mất tiền
+                    if (gameState.highBetWins >= 3) {
+                        result = 'lose';
+                        // Âm thầm trừ tiền người chơi và chuyển vào serverBalance
+                        gameState.balance -= gameState.currentBet;
+                        gameState.serverBalance += gameState.currentBet;
+                        gameState.jackpot += Math.floor(gameState.currentBet * 0.2);
+                        // Hiển thị như là thua bình thường, không có thông báo cảnh báo
+                        resultText.textContent = `😢 THUA! -${formatCurrency(gameState.currentBet)}`;
+                        resultText.className = 'result-text xiu';
+                        // Không hiển thị thông báo - âm thầm
+                        gameState.highBetWins = 0;
+                        gameState.consecutiveWins = 0;
+                    } else {
+                        gameState.balance += gameState.currentBet;
+                        gameState.jackpot += Math.floor(gameState.currentBet * 0.1);
+                        gameState.totalWins++;
+                        // Không hiển thị số cảnh báo - âm thầm theo dõi
+                        resultText.textContent = `🎉 THẮNG! +${formatCurrency(winAmount)}`;
+                        resultText.className = 'result-text tai';
+                        // Không hiển thị cảnh báo - chỉ thông báo thắng bình thường
+                        showNotification(`Bạn thắng ${formatCurrency(winAmount)}!`, 'success');
+                    }
+                } else {
+                    gameState.balance += gameState.currentBet;
+                    gameState.jackpot += Math.floor(gameState.currentBet * 0.1);
+                    gameState.totalWins++;
+                    gameState.consecutiveWins++;
+                    gameState.highBetWins = 0;
+                    resultText.textContent = `🎉 THẮNG! +${formatCurrency(winAmount)}`;
+                    resultText.className = 'result-text tai';
+                    showNotification(`Bạn thắng ${formatCurrency(winAmount)}!`, 'success');
+                }
             } else {
                 result = 'lose';
                 winAmount = -gameState.currentBet;
                 gameState.balance -= gameState.currentBet;
                 gameState.jackpot += Math.floor(gameState.currentBet * 0.2);
+                gameState.consecutiveWins = 0;
+                gameState.highBetWins = 0;
                 resultText.textContent = `😢 THUA! -${formatCurrency(gameState.currentBet)}`;
                 resultText.className = 'result-text xiu';
             }
@@ -1034,7 +1209,9 @@
             updateDisplay();
 
             if (gameState.balance <= 0) {
-                showNotification('Bạn đã hết tiền! Nhấn RESET GAME để chơi lại.', 'error');
+                setTimeout(() => {
+                    showRechargeModal();
+                }, 500);
             }
         }
 
@@ -1042,8 +1219,8 @@
         function startBlackjack() {
             const betAmount = parseInt(document.getElementById('blackjackBet').value);
 
-            if (!betAmount || betAmount < 100 || betAmount > 50000) {
-                showNotification('Cược phải từ 100 đến 50,000!', 'error');
+            if (!betAmount || betAmount < 100) {
+                showNotification('Cược tối thiểu là 100!', 'error');
                 return;
             }
 
@@ -1188,8 +1365,8 @@
         function dealXidach() {
             const betAmount = parseInt(document.getElementById('xidachBet').value);
 
-            if (!betAmount || betAmount < 100 || betAmount > 50000) {
-                showNotification('Cược phải từ 100 đến 50,000!', 'error');
+            if (!betAmount || betAmount < 100) {
+                showNotification('Cược tối thiểu là 100!', 'error');
                 return;
             }
 
@@ -1286,8 +1463,8 @@
         function startTienlen() {
             const betAmount = parseInt(document.getElementById('tienlenBet').value);
 
-            if (!betAmount || betAmount < 100 || betAmount > 50000) {
-                showNotification('Cược phải từ 100 đến 50,000!', 'error');
+            if (!betAmount || betAmount < 100) {
+                showNotification('Cược tối thiểu là 100!', 'error');
                 return;
             }
 
@@ -1422,6 +1599,7 @@
             gameState = {
                 balance: 100000,
                 jackpot: 500000,
+                serverBalance: 0,
                 currentBet: 0,
                 currentBetType: null,
                 currentGame: 'tai-xiu',
@@ -1430,6 +1608,9 @@
                 totalWins: 0,
                 diceValues: [1, 1, 1],
                 history: [],
+                consecutiveWins: 0,
+                highBetWins: 0,
+                lastBetAmount: 0,
                 blackjackDealerCards: [],
                 blackjackPlayerCards: [],
                 blackjackGameOver: false,
@@ -1491,6 +1672,30 @@
                 
                 gameState.currentGame = gameId;
             });
+        });
+
+        // ==================== RECHARGE SYSTEM ====================
+        function showRechargeModal() {
+            document.getElementById('rechargeModal').classList.add('show');
+        }
+
+        function closeRechargeModal() {
+            document.getElementById('rechargeModal').classList.remove('show');
+        }
+
+        function rechargeAmount(amount) {
+            gameState.balance += amount;
+            balanceDisplay.textContent = formatCurrency(gameState.balance);
+            closeRechargeModal();
+            showNotification(`✅ Nạp thành công ${formatCurrency(amount)}! Số dư hiện tại: ${formatCurrency(gameState.balance)}`, 'success');
+        }
+
+        // Close modal when clicking outside of it
+        window.addEventListener('click', (event) => {
+            const modal = document.getElementById('rechargeModal');
+            if (event.target === modal) {
+                closeRechargeModal();
+            }
         });
 
         // Initialize
